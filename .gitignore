@@ -1,0 +1,11 @@
+# dependencies (regenerable from package.json / package-lock.json)
+node_modules/
+
+# OS / editor
+.DS_Store
+*.swp
+*.log
+
+# scratch
+*.tmp
+tmp/

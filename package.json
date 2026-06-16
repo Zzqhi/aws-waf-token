@@ -1,0 +1,19 @@
+{
+  "name": "awstoken",
+  "version": "1.0.0",
+  "description": "Reverse engineering project. **Goal:** generate a valid `aws-waf-token` *offline* (pure algorithm, no headless browser at runtime), for the AWS WAF **Challenge** action (\"token\" / invisible type).",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@babel/generator": "^7.29.7",
+    "@babel/parser": "^7.29.7",
+    "@babel/traverse": "^7.29.7",
+    "@babel/types": "^7.29.7",
+    "prettier": "^3.8.4"
+  }
+}
