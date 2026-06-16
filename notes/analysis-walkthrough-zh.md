@@ -112,6 +112,68 @@ NetworkBandwidth 的 `solution_data` 是一大坨**零字节**、`solution=null`
 全部判定 faithful,我再在浏览器里逐一实跑复核:`stealth` 值完全一致、`gpu` 为 null 一致、
 `automation` 算法一致(值随 `navigator.webdriver` 运行时状态)、`metrics` 是各采集器毫秒耗时(设备相关)。
 
+## 指纹采集器结构图
+
+采集引擎遍历各 collector 并行 `collect()`,`metrics` 记录每个采集器的 `Date.getTime()` 毫秒耗时;
+各采集器产物合并进指纹 JSON,再走 `checksum#指纹 → AES-256-GCM → Present`。
+
+```mermaid
+flowchart TD
+  P["challenge.js 采集引擎<br/>遍历 collectors 并行 collect()<br/>metrics 逐个记录 Date.getTime() 耗时"]
+  P --> C1
+  P --> C2
+  P --> C3
+  P --> C4
+  P --> C5
+
+  subgraph C1["canvas (最慢, 约 57ms)"]
+    direction TB
+    a1["150×60 画布固定绘制序列<br/>fillText 'Cwm fjordbank glyphs...' / 多个 arc / 线性渐变 / composite-op"]
+    a1 --> a2["hash = CRC32( ipp + '~canvas fp:' + toDataURL() )<br/>· 标准 CRC32 但有符号返回(无 >>>0)<br/>· ipp = (0 == isPointInPath(5,5,evenodd)) ? 'yes' : 'no' (松散 ==)"]
+    a1 --> a3["histogramBins[256]<br/>= getImageData(0,0,150,60).data 每个字节值计数"]
+    a1 --> a4["emailHash = 仅当页面有 input[type=email] 时非空, 否则 null"]
+  end
+
+  subgraph C2["stealth (仅当 window.chrome 为真)"]
+    direction TB
+    b1["t1 / t2 = 调 chrome.csi() / loadTimes() 时<br/>是否触发被陷阱化的 performance.timing.navigationStart getter (0=原生)"]
+    b2["i = strict 模式下写只读 iframe.srcdoc 抛错 → 1 (1=干净)"]
+    b3["mte = canPlayType({length:1}) 宽松强转不抛 → 0"]
+    b4["mtd = video.canPlayType('probably') 与 MediaSource.isTypeSupported 是否不一致"]
+  end
+
+  subgraph C3["automation (collectorName = auto)"]
+    direction TB
+    d0["scan(obj, list) = list 中 obj[name] 存在 且 为真值 的项"]
+    d0 --> d1["document: 16 个 selenium / __driver / $cdc_ 痕迹键"]
+    d0 --> d2["window: 8 个 webdriver / watir / domAutomation 键"]
+    d0 --> d3["navigator: ['webdriver']"]
+    d0 --> d4["phantom.window: _phantom / callPhantom"]
+  end
+
+  subgraph C4["gpu"]
+    direction TB
+    e1["getContext('experimental-webgl') 仅此一种, 无 webgl/webgl2 回退"]
+    e1 --> e2["有上下文: WEBGL_debug_renderer_info → {vendor, model, extensions}"]
+    e1 --> e3["返回 null → 下一行 .viewportWidth= 抛错 → catch → gpu:null"]
+  end
+
+  subgraph C5["metrics"]
+    direction TB
+    f1["{ 采集器名: 该采集器 collect() 毫秒耗时 }<br/>出错也记录耗时; 设备/运行相关, 仅形状可复现"]
+  end
+
+  C1 --> OUT["指纹 JSON 合并"]
+  C2 --> OUT
+  C3 --> OUT
+  C4 --> OUT
+  C5 --> OUT
+  OUT --> ENC["checksum = CRC32(指纹) → 明文 'checksum#指纹' → AES-256-GCM → Zoey.Present"]
+```
+
+> 说明:`1/true = 检测到自动化/异常`,**唯独 `stealth.i` 例外**(`i:1` 是 strict 模式的正常值)。
+> `canvas.hash`、`gpu`、`metrics` 依赖真实设备渲染/计时,算法已知但取值与环境绑定。
+
 ## 方法论要点(可迁移)
 
 1. **证据门优先**:先抓真实请求链,再谈算法;没坐实不进纯算。
