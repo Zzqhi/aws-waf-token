@@ -64,6 +64,45 @@ Zoey.Present   =  base64(iv 12B) :: hex(tag 16B) :: hex(密文)  # 客户端生�
 | `gpu` | `getContext("experimental-webgl")`(无 webgl/webgl2 回退)→ `WEBGL_debug_renderer_info` 取 UNMASKED vendor/model;无上下文则为 `null`。 |
 | `metrics` | 每个采集器的 `Date.getTime()` 毫秒耗时(`canvas` 最慢);设备相关,仅形状可复现。 |
 
+## 3.5 流程图
+
+### 协议链(请求时序)
+
+```mermaid
+flowchart TD
+  A["GET /  (无/无效 token)"] --> B{"HTTP 202<br/>challenge 拦截页"}
+  B --> C["加载 challenge.js (node-forge + JSVMP)"]
+  C --> D["GET BASE/inputs?client=browser"]
+  D --> E["challenge: input / hmac / region<br/>challenge_type, difficulty"]
+  E --> F["构造 mp_verify 请求体 (见下方算法链)"]
+  F --> G["POST BASE/mp_verify  (multipart)"]
+  G --> H{{"HTTP 200 → 返回 token"}}
+  H --> I["写入 aws-waf-token Cookie"]
+  I --> J["GET / 受保护资源 (携带 token)"]
+  J --> K{{"HTTP 200 · 不再 challenge ✅"}}
+```
+
+### 算法链(如何造出 mp_verify 请求体)
+
+```mermaid
+flowchart TD
+  subgraph FP["Zoey 指纹信号 (客户端生成)"]
+    a["采集浏览器指纹 → 紧凑 JSON<br/>(canvas/stealth/automation/gpu/...)"] --> b["checksum = CRC32(指纹JSON)<br/>IEEE poly 0xEDB88320 · 大写8hex"]
+    b --> c["明文 = checksum + '#' + 指纹JSON"]
+    c --> d["AES-256-GCM<br/>硬编码 key + 随机 12B IV"]
+    d --> e["Present = b64(iv) :: hex(tag16) :: hex(ct)"]
+  end
+  subgraph SOL["挑战解答 (按 challenge_type)"]
+    f["NetworkBandwidth"] --> g["solution_data = base64(N 个零字节)<br/>N: 1→1024 ... 5→10485760 · solution=null"]
+  end
+  CH["/inputs 的 challenge<br/>(原样回传)"] --> M
+  b --> M["solution_metadata JSON<br/>{challenge, solution, signals[Zoey.Present],<br/>checksum, client, domain, metrics}"]
+  e --> M
+  g --> BODY["multipart/form-data<br/>solution_data + solution_metadata"]
+  M --> BODY
+  BODY --> POST["POST /mp_verify → 服务端签发 token"]
+```
+
 ## 4. 快速开始
 
 ### 离线生成(纯 Python,零三方依赖)
